@@ -1,0 +1,1826 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบเฝ้าระวังและวิเคราะห์ระบาดวิทยาโรคมือ เท้า ปาก (HFMD Dashboard)</title>
+    
+    <!-- Google Fonts: Prompt & Sarabun สำหรับภาษาไทยที่อ่านง่ายและทันสมัย -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'Sarabun', 'sans-serif'],
+                        body: ['Sarabun', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            200: '#99f6e4',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                            900: '#134e4a',
+                        },
+                        coral: {
+                            50: '#fff1f2',
+                            100: '#ffe4e6',
+                            500: '#f43f5e',
+                            600: '#e11d48',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- SheetJS (xlsx) CDN สำหรับอ่านไฟล์ Excel (.xlsx, .xls, .csv) ใน Browser -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    
+    <!-- Chart.js CDN สำหรับสร้างกราฟ Interactive -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <!-- Lucide Icons CDN สำหรับไอคอนที่คมชัด -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        body {
+            font-family: 'Prompt', 'Sarabun', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+        }
+        .font-sarabun {
+            font-family: 'Sarabun', sans-serif;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .chart-container {
+            position: relative;
+            height: 295px;
+            width: 100%;
+        }
+        @media (max-width: 640px) {
+            .chart-container {
+                height: 245px;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- ===================================================================== -->
+    <!-- ส่วนฝังข้อมูลอัตโนมัติ (EMBEDDED_EXCEL_DATA FOR GITHUB PAGES)            -->
+    <!-- ระบบจะเขียนทับตัวแปรด้านล่างนี้เมื่อกดปุ่ม "ดาวน์โหลดไฟล์ index.html"       -->
+    <!-- ===================================================================== -->
+    <script id="embedded-data-script">
+        window.EMBEDDED_EXCEL_DATA = null;
+    </script>
+
+    <!-- แถบแจ้งเตือน (Toast Notification) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ส่วนหัวเว็บแอปพลิเคชัน (Top Navigation Bar) -->
+    <header class="bg-gradient-to-r from-teal-800 via-cyan-800 to-slate-800 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <!-- ชื่อระบบและโลโก้ -->
+                <div class="flex items-center gap-3">
+                    <div class="p-2.5 bg-white/15 rounded-xl backdrop-blur-sm border border-white/20">
+                        <i data-lucide="shield-alert" class="w-6 h-6 text-cyan-200"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h1 id="dashboardTitle" class="text-lg sm:text-xl font-bold tracking-tight">แดชบอร์ดระบาดวิทยาโรคมือ เท้า ปาก (HFMD)</h1>
+                            <span id="dataSourceBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30 font-medium">
+                                ข้อมูลตัวอย่าง (Sample Data)
+                            </span>
+                        </div>
+                        <p id="dashboardSubtitle" class="text-xs text-cyan-100/90 mt-0.5">
+                            ระบบเฝ้าระวังโรคติดต่อ วิเคราะห์เส้นโค้งการระบาด (Epi Curve) คลัสเตอร์ศูนย์เด็กเล็ก และสายพันธุ์เชื้อ
+                        </p>
+                    </div>
+                </div>
+
+                <!-- ปุ่มเครื่องมือหลัก (Action Buttons) -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button onclick="toggleUploadPanel()" id="btnToggleUpload" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 transition cursor-pointer">
+                        <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                        <span>นำเข้าไฟล์ Excel (.xlsx / .csv)</span>
+                    </button>
+
+                    <button onclick="openColumnMapperModal()" id="btnColumnMapper" class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 transition cursor-pointer">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                        <span>ตั้งค่าคอลัมน์</span>
+                    </button>
+
+                    <button onclick="openGithubGuideModal()" class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium rounded-xl bg-slate-700/80 hover:bg-slate-600 text-slate-200 border border-slate-500/40 transition cursor-pointer" title="วิธีอัปโหลดขึ้น GitHub Pages">
+                        <i data-lucide="help-circle" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">วิธีขึ้น GitHub</span>
+                    </button>
+
+                    <button onclick="exportForGithub()" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 shadow-lg shadow-emerald-950/30 transition cursor-pointer">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>ดาวน์โหลดไฟล์ index.html (สำหรับ GitHub)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- พื้นที่เนื้อหาหลัก -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- 1. แผงอัปโหลดไฟล์ Excel / CSV -->
+        <section id="uploadSection" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 transition-all">
+            <div class="flex flex-col lg:flex-row gap-6 items-stretch">
+                <!-- กล่องลากวางไฟล์ Excel -->
+                <div id="dropZone" class="flex-1 border-2 border-dashed border-cyan-300 hover:border-teal-500 bg-cyan-50/40 hover:bg-teal-50/70 rounded-2xl p-6 text-center flex flex-col items-center justify-center transition cursor-pointer group">
+                    <input type="file" id="excelFileInput" accept=".xlsx, .xls, .csv" class="hidden" onchange="handleFileSelect(event)">
+                    <div class="w-12 h-12 rounded-2xl bg-teal-100 text-teal-700 flex items-center justify-center mb-3 group-hover:scale-105 transition">
+                        <i data-lucide="file-spreadsheet" class="w-6 h-6"></i>
+                    </div>
+                    <h3 class="text-base font-semibold text-slate-800">อัปโหลดไฟล์ Excel หรือ CSV ผู้ป่วยโรคมือ เท้า ปาก</h3>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-1 max-w-lg font-sarabun">
+                        ลากไฟล์ <span class="font-semibold text-teal-700">.xlsx, .xls, .csv</span> (เช่น รายงาน 506 หรือทะเบียนผู้ป่วย HFMD) มาวางที่นี่ หรือคลิกเลือกไฟล์ ข้อมูลประมวลผลในเบราว์เซอร์ 100%
+                    </p>
+                    <div class="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                        <button type="button" onclick="document.getElementById('excelFileInput').click()" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-medium shadow-sm transition cursor-pointer">
+                            เลือกไฟล์จากเครื่อง
+                        </button>
+                        <button type="button" onclick="loadSampleData()" class="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium transition cursor-pointer">
+                            โหลดข้อมูลตัวอย่างโรคมือเท้าปาก
+                        </button>
+                        <button type="button" onclick="downloadTemplateExcel()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium transition inline-flex items-center gap-1 cursor-pointer">
+                            <i data-lucide="file-down" class="w-4 h-4"></i>
+                            <span>ไฟล์ฟอร์มตัวอย่าง (.xlsx)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- สรุปสถานะไฟล์และการจับคู่คอลัมน์ -->
+                <div class="lg:w-96 bg-slate-50 rounded-2xl border border-slate-200 p-4 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">สถานะชุดข้อมูลปัจจุบัน</span>
+                            <span id="sheetSelectorContainer" class="hidden">
+                                <select id="sheetSelector" onchange="handleSheetChange()" class="text-xs border border-slate-300 rounded-lg px-2 py-1 bg-white text-slate-700 font-medium"></select>
+                            </span>
+                        </div>
+                        <div class="p-3 bg-white rounded-xl border border-slate-200 space-y-1.5">
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="text-slate-500">ชื่อไฟล์:</span>
+                                <span id="currentFileName" class="font-semibold text-slate-800 truncate max-w-[190px]">Sample_HFMD_Surveillance.xlsx</span>
+                            </div>
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="text-slate-500">จำนวนผู้ป่วยทั้งหมด:</span>
+                                <span id="totalRawRows" class="font-semibold text-teal-700">0 ราย</span>
+                            </div>
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="text-slate-500">จำนวนคอลัมน์ในไฟล์:</span>
+                                <span id="totalRawCols" class="font-semibold text-slate-800">0 คอลัมน์</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-3 pt-3 border-t border-slate-200 flex items-center justify-between gap-2">
+                        <button onclick="openColumnMapperModal()" class="flex-1 py-2 px-3 rounded-xl bg-cyan-50 hover:bg-cyan-100 text-cyan-800 border border-cyan-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                            <i data-lucide="columns" class="w-3.5 h-3.5"></i>
+                            <span>ตั้งค่าคอลัมน์ (Column Mapping)</span>
+                        </button>
+                        <button onclick="toggleUploadPanel(false)" class="py-2 px-3 rounded-xl bg-slate-200/70 hover:bg-slate-200 text-slate-600 text-xs font-medium transition cursor-pointer">
+                            ซ่อนแถบนี้
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. แถบตัวกรองข้อมูลเชิงระบาดวิทยา (Interactive Filters) -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-center gap-2 text-slate-700 font-semibold text-sm">
+                    <i data-lucide="filter" class="w-4 h-4 text-teal-600"></i>
+                    <span>ตัวกรองข้อมูลระบาดวิทยา (คลิกกราฟหรือเลือกเงื่อนไขเพื่อกรอง):</span>
+                </div>
+                <button onclick="resetFilters()" class="w-fit inline-flex items-center justify-center gap-1.5 text-xs font-medium rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 px-3 py-1.5 transition cursor-pointer">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                    <span>ล้างตัวกรองทั้งหมด (Reset)</span>
+                </button>
+            </div>
+            
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+                <!-- 1. กรองช่วงเดือน / สัปดาห์ระบาดวิทยา -->
+                <select id="filterPeriod" onchange="applyFilters()" class="w-full text-xs sm:text-sm rounded-xl border border-slate-300 bg-slate-50/70 px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    <option value="ALL">ทุกช่วงเวลา / เดือน</option>
+                </select>
+
+                <!-- 2. กรองพื้นที่ (อำเภอ/ตำบล) -->
+                <select id="filterLocation" onchange="applyFilters()" class="w-full text-xs sm:text-sm rounded-xl border border-slate-300 bg-slate-50/70 px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    <option value="ALL">ทุกพื้นที่ / ตำบล / อำเภอ</option>
+                </select>
+
+                <!-- 3. กรองสถานศึกษา / ศูนย์เด็กเล็ก -->
+                <select id="filterSchool" onchange="applyFilters()" class="w-full text-xs sm:text-sm rounded-xl border border-slate-300 bg-slate-50/70 px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    <option value="ALL">ทุกศูนย์เด็กเล็ก / โรงเรียน</option>
+                </select>
+
+                <!-- 4. กรองกลุ่มอายุ -->
+                <select id="filterAgeGroup" onchange="applyFilters()" class="w-full text-xs sm:text-sm rounded-xl border border-slate-300 bg-slate-50/70 px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    <option value="ALL">ทุกกลุ่มอายุ</option>
+                    <option value="ต่ำกว่า 1 ปี">ต่ำกว่า 1 ปี</option>
+                    <option value="1-3 ปี (ศูนย์เด็กเล็ก)">1-3 ปี (ศูนย์เด็กเล็ก)</option>
+                    <option value="4-6 ปี (อนุบาล)">4-6 ปี (อนุบาล)</option>
+                    <option value="7-12 ปี (ประถม)">7-12 ปี (ประถม)</option>
+                    <option value="13 ปีขึ้นไป">13 ปีขึ้นไป</option>
+                </select>
+
+                <!-- 5. กรองสายพันธุ์เชื้อ / การวินิจฉัย -->
+                <select id="filterPathogen" onchange="applyFilters()" class="w-full text-xs sm:text-sm rounded-xl border border-slate-300 bg-slate-50/70 px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    <option value="ALL">ทุกสายพันธุ์เชื้อ / วินิจฉัย</option>
+                </select>
+
+                <!-- 6. กรองสถานะการรักษา -->
+                <select id="filterStatus" onchange="applyFilters()" class="w-full text-xs sm:text-sm rounded-xl border border-slate-300 bg-slate-50/70 px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    <option value="ALL">ทุกสถานะการรักษา (OPD/IPD)</option>
+                </select>
+            </div>
+        </section>
+
+        <!-- 3. การ์ดสรุปตัวเลขสำคัญทางระบาดวิทยา (5 KPI Cards) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            <!-- KPI 1: จำนวนผู้ป่วยสะสมทั้งหมด -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex items-start justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">ผู้ป่วยสะสมที่แสดง</p>
+                    <div class="flex items-baseline gap-1.5 mt-1.5">
+                        <h2 id="kpiTotalCases" class="text-2xl sm:text-3xl font-bold text-slate-800">0</h2>
+                        <span class="text-xs text-slate-500">ราย</span>
+                    </div>
+                    <p id="kpiTotalPercent" class="text-[11px] text-teal-600 font-medium mt-1.5">100% ของข้อมูลทั้งหมด</p>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-teal-50 text-teal-600 shrink-0">
+                    <i data-lucide="users" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- KPI 2: ผู้ป่วยรายใหม่ (สัปดาห์/เดือนล่าสุด) -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex items-start justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">ผู้ป่วยช่วงล่าสุด</p>
+                    <div class="flex items-baseline gap-1.5 mt-1.5">
+                        <h2 id="kpiLatestCases" class="text-2xl sm:text-3xl font-bold text-cyan-700">0</h2>
+                        <span class="text-xs text-slate-500">ราย</span>
+                    </div>
+                    <p id="kpiLatestLabel" class="text-[11px] text-cyan-700 font-medium mt-1.5 truncate max-w-[140px]">ช่วงเวลา: -</p>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-cyan-50 text-cyan-600 shrink-0">
+                    <i data-lucide="trending-up" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- KPI 3: กลุ่มอายุที่พบสูงสุด -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex items-start justify-between">
+                <div class="min-w-0 pr-1">
+                    <p class="text-xs font-medium text-slate-500">กลุ่มอายุที่พบสูงสุด</p>
+                    <h2 id="kpiTopAgeGroup" class="text-base sm:text-lg font-bold text-indigo-700 mt-1.5 truncate" title="-">-</h2>
+                    <p id="kpiTopAgeCount" class="text-[11px] text-slate-600 font-medium mt-1.5">0 ราย (0%)</p>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-indigo-50 text-indigo-600 shrink-0">
+                    <i data-lucide="baby" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- KPI 4: สถานศึกษา/ศูนย์เด็กเล็กที่พบสูงสุด -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex items-start justify-between">
+                <div class="min-w-0 pr-1">
+                    <p class="text-xs font-medium text-slate-500">คลัสเตอร์สถานศึกษาสูงสุด</p>
+                    <h2 id="kpiTopSchool" class="text-sm sm:text-base font-bold text-amber-700 mt-1.5 truncate" title="-">-</h2>
+                    <p id="kpiTopSchoolCount" class="text-[11px] text-slate-600 font-medium mt-1.5">0 ราย (0%)</p>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-amber-50 text-amber-600 shrink-0">
+                    <i data-lucide="school" class="w-5 h-5"></i>
+                </div>
+            </div>
+
+            <!-- KPI 5: นอนโรงพยาบาล (IPD) / เชื้อ EV71 -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200 flex items-start justify-between">
+                <div>
+                    <p class="text-xs font-medium text-slate-500">ผู้ป่วย IPD / เชื้อ EV71</p>
+                    <div class="flex items-baseline gap-1.5 mt-1.5">
+                        <h2 id="kpiSevereCases" class="text-2xl sm:text-3xl font-bold text-rose-600">0</h2>
+                        <span class="text-xs text-slate-500">ราย</span>
+                    </div>
+                    <p id="kpiSevereDetail" class="text-[11px] text-rose-600 font-medium mt-1.5">IPD: 0 | EV71: 0</p>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-rose-50 text-rose-600 shrink-0">
+                    <i data-lucide="hospital" class="w-5 h-5"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. กราฟวิเคราะห์เชิงระบาดวิทยา แถวที่ 1: Epidemic Curve (Epi Curve) -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-base font-bold text-slate-800">เส้นโค้งการระบาด (Epidemic Curve - Epi Curve)</h3>
+                        <span class="text-xs px-2.5 py-0.5 rounded-lg bg-teal-50 text-teal-700 font-medium">HFMD Outbreak Trend</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-0.5">แสดงจำนวนผู้ป่วยโรคมือ เท้า ปาก ตามวันที่เริ่มป่วย/วันที่รายงาน สามารถสลับมุมมองรายวัน รายสัปดาห์ระบาดวิทยา หรือรายเดือนได้</p>
+                </div>
+
+                <!-- ปุ่มสลับมุมมอง Epi Curve -->
+                <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 self-start">
+                    <button type="button" onclick="setEpiMode('day')" id="btnEpiDay" class="px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">รายวัน</button>
+                    <button type="button" onclick="setEpiMode('week')" id="btnEpiWeek" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-teal-700 shadow-sm transition cursor-pointer">รายสัปดาห์ (Epi Week)</button>
+                    <button type="button" onclick="setEpiMode('month')" id="btnEpiMonth" class="px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer">รายเดือน</button>
+                </div>
+            </div>
+            <div class="chart-container" style="height: 270px;">
+                <canvas id="chartEpiCurve"></canvas>
+            </div>
+        </section>
+
+        <!-- 5. กราฟวิเคราะห์เชิงระบาดวิทยา แถวที่ 2: กลุ่มอายุและเพศ + สายพันธุ์เชื้อ/ประเภทการรักษา -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- กราฟแท่งเปรียบเทียบกลุ่มอายุและเพศ -->
+            <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-800">การกระจายตัวตามกลุ่มอายุและเพศ</h3>
+                        <p class="text-xs text-slate-500">กลุ่มเสี่ยงหลักในเด็กปฐมวัย (1-3 ปี และ 4-6 ปี) จำแนกชาย-หญิง</p>
+                    </div>
+                    <span class="text-xs px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-medium">Age & Gender</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="chartAgeGender"></canvas>
+                </div>
+            </div>
+
+            <!-- กราฟโดนัทแสดงสัดส่วนสายพันธุ์เชื้อ / ประเภทการรักษา -->
+            <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h3 id="donutChartTitle" class="text-base font-bold text-slate-800">สัดส่วนสายพันธุ์เชื้อ / การวินิจฉัย</h3>
+                        <p class="text-xs text-slate-500">คลิกชิ้นส่วนกราฟเพื่อกรองข้อมูลเฉพาะกลุ่ม</p>
+                    </div>
+                    <div class="inline-flex rounded-lg bg-slate-100 p-0.5 border border-slate-200 text-xs">
+                        <button type="button" onclick="setDonutMode('pathogen')" id="btnDonutPathogen" class="px-2.5 py-1 rounded-md bg-white text-teal-700 font-semibold shadow-sm cursor-pointer">สายพันธุ์เชื้อ</button>
+                        <button type="button" onclick="setDonutMode('status')" id="btnDonutStatus" class="px-2.5 py-1 rounded-md text-slate-600 font-medium cursor-pointer">OPD / IPD</button>
+                    </div>
+                </div>
+                <div class="chart-container">
+                    <canvas id="chartPathogenStatus"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- 6. กราฟวิเคราะห์เชิงระบาดวิทยา แถวที่ 3: การกระจายตัวตามพื้นที่ + สถานศึกษา/ศูนย์เด็กเล็ก -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <!-- กราฟพื้นที่ (ตำบล/อำเภอ) -->
+            <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-800">การกระจายตัวตามพื้นที่ / ตำบล / อำเภอ (Top 10)</h3>
+                        <p class="text-xs text-slate-500">พื้นที่ที่พบอัตราป่วยสูงสุด (คลิกแท่งกราฟเพื่อกรองพื้นที่)</p>
+                    </div>
+                    <span class="text-xs px-2.5 py-1 rounded-lg bg-cyan-50 text-cyan-700 font-medium">Spot Map / Area</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="chartLocation"></canvas>
+                </div>
+            </div>
+
+            <!-- กราฟสถานศึกษา / ศูนย์เด็กเล็ก / โรงเรียน (Top Clusters) -->
+            <div class="lg:col-span-6 bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-800">สถานศึกษา / ศูนย์เด็กเล็กที่พบการระบาด (Top 10 Clusters)</h3>
+                        <p class="text-xs text-slate-500">เฝ้าระวังการแพร่ระบาดเป็นกลุ่มก้อนในศูนย์พัฒนาเด็กเล็กและโรงเรียน</p>
+                    </div>
+                    <span class="text-xs px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-medium">School Clusters</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="chartSchoolCluster"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- 7. ตารางข้อมูลผู้ป่วยรายบุคคลและสรุปรายพื้นที่ -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="p-5 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div>
+                        <h3 class="text-base font-bold text-slate-800">ตารางตรวจสอบข้อมูล (ตรงกับไฟล์ Excel 100%)</h3>
+                        <p class="text-xs text-slate-500">ตรวจสอบข้อมูลผู้ป่วยรายบุคคล หรือสลับดูตารางสรุปยอดรายพื้นที่/สถานศึกษา</p>
+                    </div>
+                    <!-- ปุ่มสลับตารางรายบุคคล vs สรุปรายพื้นที่ -->
+                    <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 w-fit">
+                        <button type="button" onclick="setTableViewMode('individual')" id="btnViewIndividual" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-teal-700 shadow-sm cursor-pointer">รายบุคคล (Excel Raw)</button>
+                        <button type="button" onclick="setTableViewMode('areaSummary')" id="btnViewAreaSummary" class="px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer">สรุปรายพื้นที่/ศูนย์เด็กเล็ก</button>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="relative">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="tableSearchInput" oninput="handleTableSearch()" placeholder="ค้นหารหัส, โรงเรียน, ตำบล..." class="pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-teal-500 w-56 sm:w-64">
+                    </div>
+                    <button onclick="exportFilteredCSV()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition cursor-pointer">
+                        <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                        <span>ส่งออก CSV</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse font-sarabun text-sm">
+                    <thead id="dataTableHead" class="bg-slate-50 text-slate-700 border-b border-slate-200 text-xs uppercase font-semibold">
+                        <!-- หัวตารางสร้างจาก JavaScript -->
+                    </thead>
+                    <tbody id="dataTableBody" class="divide-y divide-slate-100 text-slate-700">
+                        <!-- แถวข้อมูลสร้างจาก JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- ระบบแบ่งหน้า (Pagination) -->
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+                <div id="paginationInfo">แสดง 0 - 0 จาก 0 รายการ</div>
+                <div class="flex items-center gap-1.5">
+                    <button onclick="changePage(-1)" id="btnPrevPage" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none font-medium cursor-pointer">ก่อนหน้า</button>
+                    <span id="pageIndicator" class="px-3 py-1.5 font-semibold text-slate-800">หน้า 1 / 1</span>
+                    <button onclick="changePage(1)" id="btnNextPage" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none font-medium cursor-pointer">ถัดไป</button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ส่วนท้ายเว็บ -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <p>ระบบเฝ้าระวังและวิเคราะห์ระบาดวิทยาโรคมือ เท้า ปาก (HFMD Surveillance Dashboard) — ประมวลผลข้อมูลบนเบราว์เซอร์ ปลอดภัย 100%</p>
+            <p>พร้อมส่งออกเป็นไฟล์ <code class="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">index.html</code> สำหรับ GitHub Pages</p>
+        </div>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: ตั้งค่าการจับคู่คอลัมน์ (SMART COLUMN MAPPING)                  -->
+    <!-- ===================================================================== -->
+    <div id="columnMapperModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 rounded-xl bg-teal-100 text-teal-700">
+                        <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-800">ตั้งค่าการจับคู่คอลัมน์ (Column Mapping)</h3>
+                        <p class="text-xs text-slate-500">เลือกหัวคอลัมน์จากไฟล์ Excel ของคุณให้ตรงกับมิติการวิเคราะห์โรคมือ เท้า ปาก</p>
+                    </div>
+                </div>
+                <button onclick="closeColumnMapperModal()" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-4">
+                <!-- ชื่อหัวข้อแดชบอร์ด -->
+                <div class="p-3.5 rounded-xl bg-cyan-50/70 border border-cyan-200 space-y-2">
+                    <label class="block text-xs font-semibold text-cyan-900">ชื่อหัวข้อแดชบอร์ด (แสดงบนหน้าเว็บและเมื่อส่งออก GitHub)</label>
+                    <input type="text" id="inputCustomTitle" class="w-full text-sm rounded-xl border border-cyan-300 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500" placeholder="เช่น แดชบอร์ดเฝ้าระวังโรคมือ เท้า ปาก อำเภอ...">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">1. วันที่เริ่มป่วย / วันที่รายงาน (Onset / Report Date)</label>
+                        <select id="mapDate" class="w-full text-sm rounded-xl border border-slate-300 px-3 py-2 bg-white"></select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">2. อายุ / กลุ่มอายุ (Age / Age Group)</label>
+                        <select id="mapAge" class="w-full text-sm rounded-xl border border-slate-300 px-3 py-2 bg-white"></select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">3. เพศ (Gender)</label>
+                        <select id="mapGender" class="w-full text-sm rounded-xl border border-slate-300 px-3 py-2 bg-white"></select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">4. พื้นที่ / ตำบล / อำเภอ (District / Subdistrict)</label>
+                        <select id="mapLocation" class="w-full text-sm rounded-xl border border-slate-300 px-3 py-2 bg-white"></select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">5. สถานศึกษา / ศูนย์เด็กเล็ก / โรงเรียน (School / Cluster)</label>
+                        <select id="mapSchool" class="w-full text-sm rounded-xl border border-slate-300 px-3 py-2 bg-white"></select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">6. สายพันธุ์เชื้อ / การวินิจฉัย (Pathogen / Diagnosis)</label>
+                        <select id="mapPathogen" class="w-full text-sm rounded-xl border border-slate-300 px-3 py-2 bg-white"></select>
+                    </div>
+
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">7. สถานะผู้ป่วย / ผลการรักษา (Status เช่น OPD, IPD, หายป่วย, เฝ้าระวัง)</label>
+                        <select id="mapStatus" class="w-full text-sm rounded-xl border border-slate-300 px-3 py-2 bg-white"></select>
+                    </div>
+                </div>
+
+                <div class="pt-2 border-t border-slate-200">
+                    <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="chkHideUploadOnExport" checked class="rounded text-teal-600 focus:ring-teal-500">
+                        <span>ซ่อนกล่องอัปโหลดไฟล์และป้ายข้อมูลตัวอย่างโดยอัตโนมัติเมื่อเปิดไฟล์บน GitHub Pages</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+                <button onclick="closeColumnMapperModal()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-medium cursor-pointer">ยกเลิก</button>
+                <button onclick="saveColumnMapping()" class="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold shadow-sm cursor-pointer">บันทึกและอัปเดตแดชบอร์ด</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: คู่มือการนำไฟล์ไปทำบน GitHub Pages                           -->
+    <!-- ===================================================================== -->
+    <div id="githubGuideModal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full overflow-hidden">
+            <div class="px-6 py-4 bg-slate-800 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <i data-lucide="github" class="w-5 h-5 text-emerald-400"></i>
+                    <h3 class="text-base font-bold">วิธีนำแดชบอร์ดโรคมือ เท้า ปาก ขึ้น GitHub Pages</h3>
+                </div>
+                <button onclick="closeGithubGuideModal()" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 cursor-pointer">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-4 text-sm text-slate-700 font-sarabun">
+                <div class="flex gap-3">
+                    <span class="w-6 h-6 rounded-full bg-teal-100 text-teal-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+                    <div>
+                        <p class="font-semibold text-slate-900">นำเข้าไฟล์ Excel และกดดาวน์โหลดไฟล์ index.html</p>
+                        <p class="text-xs text-slate-600 mt-0.5">อัปโหลดไฟล์ Excel ผู้ป่วยโรคมือเท้าปากของคุณ ตรวจสอบกราฟและตารางให้ถูกต้อง แล้วกดปุ่ม <span class="font-semibold text-emerald-700">"ดาวน์โหลดไฟล์ index.html (สำหรับ GitHub)"</span> ระบบจะฝังข้อมูลทั้งหมดลงในตัวแปร <code class="bg-slate-100 px-1 rounded">EMBEDDED_EXCEL_DATA</code> ทันที</p>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <span class="w-6 h-6 rounded-full bg-teal-100 text-teal-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+                    <div>
+                        <p class="font-semibold text-slate-900">สร้าง Repository บน GitHub</p>
+                        <p class="text-xs text-slate-600 mt-0.5">เข้าเว็บไซต์ <strong>github.com</strong> กด <strong>New repository</strong> ตั้งชื่อโปรเจกต์ (เช่น <code class="bg-slate-100 px-1 rounded">hfmd-dashboard</code>) เลือก Public แล้วกด Create</p>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <span class="w-6 h-6 rounded-full bg-teal-100 text-teal-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+                    <div>
+                        <p class="font-semibold text-slate-900">อัปโหลดไฟล์ <code class="bg-slate-100 px-1 rounded">index.html</code></p>
+                        <p class="text-xs text-slate-600 mt-0.5">กด <strong>Add file &rarr; Upload files</strong> ลากไฟล์ <code class="bg-slate-100 px-1 rounded">index.html</code> ที่ดาวน์โหลดไปวาง แล้วกดปุ่ม <strong>Commit changes</strong></p>
+                    </div>
+                </div>
+
+                <div class="flex gap-3">
+                    <span class="w-6 h-6 rounded-full bg-teal-100 text-teal-800 font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
+                    <div>
+                        <p class="font-semibold text-slate-900">เปิดใช้งาน GitHub Pages</p>
+                        <p class="text-xs text-slate-600 mt-0.5">ไปที่เมนู <strong>Settings &rarr; Pages</strong> ตรงหัวข้อ Branch เลือก <strong>main</strong> แล้วกด <strong>Save</strong> รอประมาณ 1 นาที คุณจะได้ลิงก์เว็บไซต์สำหรับแชร์รายงานสถานการณ์โรคมือเท้าปากได้ทันที</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+                <button onclick="closeGithubGuideModal(); exportForGithub();" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>ดาวน์โหลด index.html ทันที</span>
+                </button>
+                <button onclick="closeGithubGuideModal()" class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs sm:text-sm font-medium cursor-pointer">ปิดหน้าต่าง</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT LOGIC: การอ่าน Excel, ประมวลผลระบาดวิทยา HFMD และส่งออก HTML  -->
+    <!-- ===================================================================== -->
+    <script>
+        // ---------------------------------------------------------------------
+        // 1. สถานะหลักของแอปพลิเคชัน (Application State)
+        // ---------------------------------------------------------------------
+        let workbookCache = null;
+        let appState = {
+            title: "แดชบอร์ดระบาดวิทยาโรคมือ เท้า ปาก (HFMD)",
+            fileName: "Sample_HFMD_Surveillance.xlsx",
+            isSample: true,
+            hideUploadOnExport: true,
+            rawRows: [],
+            headers: [],
+            mapping: {
+                date: "",
+                age: "",
+                gender: "",
+                location: "",
+                school: "",
+                pathogen: "",
+                status: ""
+            }
+        };
+
+        let filteredRows = [];
+        let tableSearchedRows = [];
+        let currentPage = 1;
+        const rowsPerPage = 12;
+
+        // โหมดการแสดงผลของกราฟและตาราง
+        let epiCurveMode = 'week'; // 'day' | 'week' | 'month'
+        let donutMode = 'pathogen'; // 'pathogen' | 'status'
+        let tableViewMode = 'individual'; // 'individual' | 'areaSummary'
+        let sortColumn = null;
+        let sortAsc = true;
+
+        // เก็บ Instance ของกราฟ Chart.js
+        let charts = {
+            epiCurve: null,
+            ageGender: null,
+            pathogenStatus: null,
+            location: null,
+            schoolCluster: null
+        };
+
+        // ชุดสีสำหรับงานระบาดวิทยาและสาธารณสุข (Teal, Cyan, Coral, Indigo, Slate)
+        const PALETTE = {
+            teal: '#0d9488',
+            cyan: '#0891b2',
+            coral: '#e11d48',
+            amber: '#f59e0b',
+            indigo: '#4f46e5',
+            emerald: '#10b981',
+            slate: '#64748b',
+            multi: [
+                '#0d9488', '#0891b2', '#e11d48', '#f59e0b', '#4f46e5',
+                '#10b981', '#ec4899', '#8b5cf6', '#06b6d4', '#84cc16'
+            ]
+        };
+
+        // ---------------------------------------------------------------------
+        // 2. ข้อมูลตัวอย่างผู้ป่วยโรคมือ เท้า ปาก (Sample HFMD Dataset)
+        // ---------------------------------------------------------------------
+        const SAMPLE_HFMD_DATA = [
+            { "รหัสผู้ป่วย": "HFMD-69001", "วันที่เริ่มป่วย": "2026-06-02", "อายุ (ปี)": 2, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.เทศบาลบ้านโนน", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A16", "อาการทางคลินิก": "ไข้ ตุ่มพองฝ่ามือฝ่าเท้า แผลในปาก", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69002", "วันที่เริ่มป่วย": "2026-06-03", "อายุ (ปี)": 3, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "หญิง", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.เทศบาลบ้านโนน", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A16", "อาการทางคลินิก": "ไข้ต่ำๆ เจ็บปาก ไม่ยอมทานนม", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69003", "วันที่เริ่มป่วย": "2026-06-05", "อายุ (ปี)": 1.5, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.วัดศรีนวล", "ตำบล/อำเภอ": "ต.ศิลา อ.เมือง", "สายพันธุ์เชื้อ": "Enterovirus 71 (EV71)", "อาการทางคลินิก": "ไข้สูง ซึม อาเจียน มีตุ่มที่ฝ่าเท้า", "สถานะการรักษา": "นอนโรงพยาบาล (IPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69004", "วันที่เริ่มป่วย": "2026-06-08", "อายุ (ปี)": 4, "กลุ่มอายุ": "4-6 ปี (อนุบาล)", "เพศ": "หญิง", "สถานศึกษา/ศูนย์เด็กเล็ก": "รร.อนุบาลสาธิต", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A6", "อาการทางคลินิก": "ไข้ ผื่นตุ่มน้ำใสตามลำตัวและมือเท้า", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69005", "วันที่เริ่มป่วย": "2026-06-10", "อายุ (ปี)": 2.5, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.เทศบาลบ้านโนน", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A16", "อาการทางคลินิก": "แผลในช่องปาก ตุ่มแดงที่ฝ่ามือ", "สถานะการรักษา": "หายป่วย" },
+            { "รหัสผู้ป่วย": "HFMD-69006", "วันที่เริ่มป่วย": "2026-06-12", "อายุ (ปี)": 5, "กลุ่มอายุ": "4-6 ปี (อนุบาล)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "รร.อนุบาลสาธิต", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Unspecified Enterovirus", "อาการทางคลินิก": "ไข้ เจ็บคอ ตุ่มที่ฝ่าเท้า", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69007", "วันที่เริ่มป่วย": "2026-06-15", "อายุ (ปี)": 0.9, "กลุ่มอายุ": "ต่ำกว่า 1 ปี", "เพศ": "หญิง", "สถานศึกษา/ศูนย์เด็กเล็ก": "อยู่บ้าน (ไม่เข้าสถานศึกษา)", "ตำบล/อำเภอ": "ต.บ้านเป็ด อ.เมือง", "สายพันธุ์เชื้อ": "Enterovirus 71 (EV71)", "อาการทางคลินิก": "ไข้สูง 39.2°C ซึม แขนขากระตุก", "สถานะการรักษา": "นอนโรงพยาบาล (IPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69008", "วันที่เริ่มป่วย": "2026-06-18", "อายุ (ปี)": 3, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "หญิง", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.อบต.บ้านเป็ด", "ตำบล/อำเภอ": "ต.บ้านเป็ด อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A16", "อาการทางคลินิก": "ไข้ ตุ่มพองฝ่ามือฝ่าเท้า", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69009", "วันที่เริ่มป่วย": "2026-06-21", "อายุ (ปี)": 2, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.อบต.บ้านเป็ด", "ตำบล/อำเภอ": "ต.บ้านเป็ด อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A16", "อาการทางคลินิก": "ไข้ แผลในกระพุ้งแก้ม", "สถานะการรักษา": "หายป่วย" },
+            { "รหัสผู้ป่วย": "HFMD-69010", "วันที่เริ่มป่วย": "2026-06-24", "อายุ (ปี)": 6, "กลุ่มอายุ": "4-6 ปี (อนุบาล)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "รร.บ้านหนองใหญ่", "ตำบล/อำเภอ": "ต.พระลับ อ.เมือง", "สายพันธุ์เชื้อ": "Unspecified Enterovirus", "อาการทางคลินิก": "ไข้ต่ำ ตุ่มน้ำใสที่มือ", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69011", "วันที่เริ่มป่วย": "2026-07-02", "อายุ (ปี)": 2, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "หญิง", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.เทศบาลบ้านโนน", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Enterovirus 71 (EV71)", "อาการทางคลินิก": "ไข้สูง อ่อนเพลีย แผลในปาก", "สถานะการรักษา": "นอนโรงพยาบาล (IPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69012", "วันที่เริ่มป่วย": "2026-07-04", "อายุ (ปี)": 3.5, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.วัดศรีนวล", "ตำบล/อำเภอ": "ต.ศิลา อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A6", "อาการทางคลินิก": "ตุ่มพองตามแขนขาและก้น", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69013", "วันที่เริ่มป่วย": "2026-07-07", "อายุ (ปี)": 8, "กลุ่มอายุ": "7-12 ปี (ประถม)", "เพศ": "หญิง", "สถานศึกษา/ศูนย์เด็กเล็ก": "รร.อนุบาลสาธิต", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A16", "อาการทางคลินิก": "ไข้ เจ็บคอ ตุ่มที่ฝ่ามือ", "สถานะการรักษา": "หายป่วย" },
+            { "รหัสผู้ป่วย": "HFMD-69014", "วันที่เริ่มป่วย": "2026-07-09", "อายุ (ปี)": 1.8, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.อบต.บ้านเป็ด", "ตำบล/อำเภอ": "ต.บ้านเป็ด อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A16", "อาการทางคลินิก": "ไข้ น้ำลายไหล ไม่ยอมกลืนอาหาร", "สถานะการรักษา": "เฝ้าระวัง" },
+            { "รหัสผู้ป่วย": "HFMD-69015", "วันที่เริ่มป่วย": "2026-07-11", "อายุ (ปี)": 4.5, "กลุ่มอายุ": "4-6 ปี (อนุบาล)", "เพศ": "หญิง", "สถานศึกษา/ศูนย์เด็กเล็ก": "รร.เทศบาล 1", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Unspecified Enterovirus", "อาการทางคลินิก": "ไข้ ตุ่มแดงฝ่ามือฝ่าเท้า", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69016", "วันที่เริ่มป่วย": "2026-07-14", "อายุ (ปี)": 2.2, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.ทต.ท่าพระ", "ตำบล/อำเภอ": "ต.ท่าพระ อ.เมือง", "สายพันธุ์เชื้อ": "Enterovirus 71 (EV71)", "อาการทางคลินิก": "ไข้สูง ซึม ทานอาหารไม่ได้", "สถานะการรักษา": "นอนโรงพยาบาล (IPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69017", "วันที่เริ่มป่วย": "2026-07-16", "อายุ (ปี)": 3, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "หญิง", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.ทต.ท่าพระ", "ตำบล/อำเภอ": "ต.ท่าพระ อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A16", "อาการทางคลินิก": "ไข้ต่ำ แผลในปาก", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69018", "วันที่เริ่มป่วย": "2026-07-18", "อายุ (ปี)": 5, "กลุ่มอายุ": "4-6 ปี (อนุบาล)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "รร.เทศบาล 1", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A6", "อาการทางคลินิก": "ไข้ ผื่นตุ่มน้ำใสที่มือและเท้า", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69019", "วันที่เริ่มป่วย": "2026-07-20", "อายุ (ปี)": 2.8, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.เทศบาลบ้านโนน", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A16", "อาการทางคลินิก": "ไข้ ตุ่มพองฝ่ามือฝ่าเท้า", "สถานะการรักษา": "เฝ้าระวัง" },
+            { "รหัสผู้ป่วย": "HFMD-69020", "วันที่เริ่มป่วย": "2026-07-22", "อายุ (ปี)": 1.2, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "หญิง", "สถานศึกษา/ศูนย์เด็กเล็ก": "อยู่บ้าน (ไม่เข้าสถานศึกษา)", "ตำบล/อำเภอ": "ต.ศิลา อ.เมือง", "สายพันธุ์เชื้อ": "Unspecified Enterovirus", "อาการทางคลินิก": "ไข้ต่ำ แผลในปาก", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69021", "วันที่เริ่มป่วย": "2026-07-25", "อายุ (ปี)": 4, "กลุ่มอายุ": "4-6 ปี (อนุบาล)", "เพศ": "หญิง", "สถานศึกษา/ศูนย์เด็กเล็ก": "รร.อนุบาลสาธิต", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A16", "อาการทางคลินิก": "ไข้ เจ็บปาก ตุ่มแดงฝ่าเท้า", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69022", "วันที่เริ่มป่วย": "2026-07-27", "อายุ (ปี)": 3, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.อบต.บ้านเป็ด", "ตำบล/อำเภอ": "ต.บ้านเป็ด อ.เมือง", "สายพันธุ์เชื้อ": "Enterovirus 71 (EV71)", "อาการทางคลินิก": "ไข้สูง อาเจียน 2 ครั้ง ซึม", "สถานะการรักษา": "นอนโรงพยาบาล (IPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69023", "วันที่เริ่มป่วย": "2026-07-29", "อายุ (ปี)": 9, "กลุ่มอายุ": "7-12 ปี (ประถม)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "รร.บ้านหนองใหญ่", "ตำบล/อำเภอ": "ต.พระลับ อ.เมือง", "สายพันธุ์เชื้อ": "Unspecified Enterovirus", "อาการทางคลินิก": "แผลในปาก ตุ่มน้ำใสที่นิ้วมือ", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" },
+            { "รหัสผู้ป่วย": "HFMD-69024", "วันที่เริ่มป่วย": "2026-08-01", "อายุ (ปี)": 2.4, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "หญิง", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.วัดศรีนวล", "ตำบล/อำเภอ": "ต.ศิลา อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A16", "อาการทางคลินิก": "ไข้ ตุ่มที่ฝ่ามือฝ่าเท้า", "สถานะการรักษา": "เฝ้าระวัง" },
+            { "รหัสผู้ป่วย": "HFMD-69025", "วันที่เริ่มป่วย": "2026-08-03", "อายุ (ปี)": 3.2, "กลุ่มอายุ": "1-3 ปี (ศูนย์เด็กเล็ก)", "เพศ": "ชาย", "สถานศึกษา/ศูนย์เด็กเล็ก": "ศพด.เทศบาลบ้านโนน", "ตำบล/อำเภอ": "ต.ในเมือง อ.เมือง", "สายพันธุ์เชื้อ": "Coxsackievirus A6", "อาการทางคลินิก": "ไข้ ตุ่มพองตามมือ เท้า และเข่า", "สถานะการรักษา": "ผู้ป่วยนอก (OPD)" }
+        ];
+
+        // ---------------------------------------------------------------------
+        // 3. เริ่มต้นการทำงานเมื่อโหลดหน้าเว็บ (Initialization)
+        // ---------------------------------------------------------------------
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            setupDragAndDrop();
+
+            // ตรวจสอบว่ามีข้อมูลฝังอยู่ในตัวแปร EMBEDDED_EXCEL_DATA หรือไม่ (กรณีเปิดบน GitHub Pages)
+            if (window.EMBEDDED_EXCEL_DATA && Array.isArray(window.EMBEDDED_EXCEL_DATA.rawRows) && window.EMBEDDED_EXCEL_DATA.rawRows.length > 0) {
+                appState = window.EMBEDDED_EXCEL_DATA;
+                if (appState.hideUploadOnExport) {
+                    toggleUploadPanel(false);
+                }
+                initializeDataset(appState.rawRows, appState.fileName, false, appState.mapping);
+                showToast("โหลดข้อมูลระบาดวิทยาโรคมือ เท้า ปาก สำเร็จ (" + appState.rawRows.length + " ราย)", "success");
+            } else {
+                loadSampleData(true);
+            }
+        });
+
+        // ---------------------------------------------------------------------
+        // 4. ระบบอ่านไฟล์ Excel (.xlsx, .xls, .csv) ด้วย SheetJS
+        // ---------------------------------------------------------------------
+        function setupDragAndDrop() {
+            const dropZone = document.getElementById('dropZone');
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, false);
+            });
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => dropZone.classList.add('border-teal-600', 'bg-teal-100/60'), false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, () => dropZone.classList.remove('border-teal-600', 'bg-teal-100/60'), false);
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                const files = e.dataTransfer.files;
+                if (files && files.length > 0) {
+                    processExcelFile(files[0]);
+                }
+            }, false);
+        }
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                processExcelFile(file);
+            }
+        }
+
+        function processExcelFile(file) {
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+                    workbookCache = workbook;
+
+                    const sheetNames = workbook.SheetNames;
+                    const sheetSelector = document.getElementById('sheetSelector');
+                    const sheetContainer = document.getElementById('sheetSelectorContainer');
+
+                    if (sheetNames.length > 1) {
+                        sheetSelector.innerHTML = sheetNames.map(name => `<option value="${escapeHtml(name)}">ชีต: ${escapeHtml(name)}</option>`).join('');
+                        sheetContainer.classList.remove('hidden');
+                    } else {
+                        sheetContainer.classList.add('hidden');
+                    }
+
+                    loadSheetFromWorkbook(workbook, sheetNames[0], file.name);
+                    showToast(`อ่านไฟล์ "${file.name}" สำเร็จ!`, "success");
+                } catch (err) {
+                    console.error(err);
+                    showToast("เกิดข้อผิดพลาดในการอ่านไฟล์ กรุณาตรวจสอบว่าเป็นไฟล์ Excel หรือ CSV ที่ถูกต้อง", "error");
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function handleSheetChange() {
+            if (!workbookCache) return;
+            const selectedSheet = document.getElementById('sheetSelector').value;
+            loadSheetFromWorkbook(workbookCache, selectedSheet, appState.fileName);
+            showToast(`เปลี่ยนไปใช้ชีต "${selectedSheet}" แล้ว`, "info");
+        }
+
+        function loadSheetFromWorkbook(workbook, sheetName, fileName) {
+            const worksheet = workbook.Sheets[sheetName];
+            const jsonRows = XLSX.utils.sheet_to_json(worksheet, { defval: "", raw: false });
+
+            if (!jsonRows || jsonRows.length === 0) {
+                showToast("ไม่พบข้อมูลในชีตที่เลือก", "error");
+                return;
+            }
+
+            const validRows = jsonRows.filter(row => Object.values(row).some(val => String(val).trim() !== ""));
+            initializeDataset(validRows, fileName, false, null);
+        }
+
+        function loadSampleData(silent = false) {
+            workbookCache = null;
+            document.getElementById('sheetSelectorContainer').classList.add('hidden');
+            initializeDataset(SAMPLE_HFMD_DATA, "Sample_HFMD_Surveillance.xlsx", true, null);
+            if (!silent) {
+                showToast("โหลดข้อมูลตัวอย่างผู้ป่วยโรคมือ เท้า ปาก เรียบร้อยแล้ว", "info");
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. ระบบตรวจจับคอลัมน์อัตโนมัติสำหรับโรคมือ เท้า ปาก (Smart Column Mapping)
+        // ---------------------------------------------------------------------
+        function autoDetectColumns(headers) {
+            const findCol = (keywords) => {
+                for (const kw of keywords) {
+                    const exact = headers.find(h => h.toLowerCase().trim() === kw.toLowerCase());
+                    if (exact) return exact;
+                }
+                for (const kw of keywords) {
+                    const partial = headers.find(h => h.toLowerCase().includes(kw.toLowerCase()));
+                    if (partial) return partial;
+                }
+                return "";
+            };
+
+            return {
+                date: findCol(['วันที่เริ่มป่วย', 'วันเริ่มป่วย', 'วันที่รายงาน', 'วันที่พบ', 'วันที่รับบริการ', 'วันที่', 'onset', 'report', 'date', 'เดือน']),
+                age: findCol(['อายุ', 'อายุ (ปี)', 'กลุ่มอายุ', 'ช่วงอายุ', 'age', 'age_group']),
+                gender: findCol(['เพศ', 'gender', 'sex']),
+                location: findCol(['ตำบล/อำเภอ', 'ตำบล', 'อำเภอ', 'หมู่บ้าน', 'พื้นที่', 'ที่อยู่', 'จังหวัด', 'district', 'subdistrict', 'village', 'location', 'area']),
+                school: findCol(['สถานศึกษา/ศูนย์เด็กเล็ก', 'ศูนย์เด็กเล็ก', 'ศูนย์พัฒนาเด็กเล็ก', 'สถานศึกษา', 'โรงเรียน', 'ศพด', 'คลัสเตอร์', 'school', 'daycare', 'cluster', 'nursery']),
+                pathogen: findCol(['สายพันธุ์เชื้อ', 'สายพันธุ์', 'เชื้อ', 'การวินิจฉัย', 'วินิจฉัย', 'โรค', 'อาการทางคลินิก', 'pathogen', 'virus', 'ev71', 'coxsackie', 'diagnosis']),
+                status: findCol(['สถานะการรักษา', 'สถานะผู้ป่วย', 'สถานะ', 'ประเภทผู้ป่วย', 'ผลการรักษา', 'การสอบสวน', 'status', 'type', 'opd', 'ipd', 'outcome'])
+            };
+        }
+
+        function initializeDataset(rows, fileName, isSample, existingMapping) {
+            const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
+            const detectedMapping = existingMapping || autoDetectColumns(headers);
+
+            appState = {
+                ...appState,
+                fileName: fileName,
+                isSample: isSample,
+                rawRows: rows,
+                headers: headers,
+                mapping: detectedMapping
+            };
+
+            document.getElementById('dashboardTitle').textContent = appState.title;
+            document.getElementById('currentFileName').textContent = fileName;
+            document.getElementById('totalRawRows').textContent = rows.length.toLocaleString() + " ราย";
+            document.getElementById('totalRawCols').textContent = headers.length + " คอลัมน์";
+
+            const badge = document.getElementById('dataSourceBadge');
+            if (isSample) {
+                badge.textContent = "ข้อมูลตัวอย่าง (Sample Data)";
+                badge.className = "text-xs px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30 font-medium";
+            } else {
+                badge.textContent = `ข้อมูลจริงจากไฟล์: ${fileName}`;
+                badge.className = "text-xs px-2.5 py-0.5 rounded-full bg-emerald-400/20 text-emerald-200 border border-emerald-300/30 font-medium";
+            }
+
+            populateFilterDropdowns();
+            applyFilters();
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. ฟังก์ชันช่วยแปลงวันที่ สัปดาห์ระบาดวิทยา (Epi Week) และกลุ่มอายุ
+        // ---------------------------------------------------------------------
+        function parseDateInfo(rawDateStr) {
+            const str = String(rawDateStr || "").trim();
+            if (!str) return null;
+
+            let year, month, day;
+            // รูปแบบ YYYY-MM-DD หรือ YYYY/MM/DD
+            const isoMatch = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+            // รูปแบบ DD/MM/YYYY หรือ DD-MM-YYYY
+            const dmyMatch = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+
+            if (isoMatch) {
+                year = parseInt(isoMatch[1], 10);
+                month = parseInt(isoMatch[2], 10);
+                day = parseInt(isoMatch[3], 10);
+            } else if (dmyMatch) {
+                day = parseInt(dmyMatch[1], 10);
+                month = parseInt(dmyMatch[2], 10);
+                year = parseInt(dmyMatch[3], 10);
+            } else {
+                const parsed = new Date(str);
+                if (!isNaN(parsed.getTime())) {
+                    year = parsed.getFullYear();
+                    month = parsed.getMonth() + 1;
+                    day = parsed.getDate();
+                } else {
+                    return { dayKey: str, weekKey: str, monthKey: str };
+                }
+            }
+
+            // แปลงปี พ.ศ. เป็น ค.ศ. หากมากกว่า 2400 เพื่อให้คำนวณสัปดาห์ได้ถูกต้อง
+            const ceYear = year > 2400 ? year - 543 : year;
+            const dateObj = new Date(ceYear, month - 1, day);
+
+            const mm = String(month).padStart(2, '0');
+            const dd = String(day).padStart(2, '0');
+            const dayKey = `${year}-${mm}-${dd}`;
+            const monthKey = `${year}-${mm}`;
+
+            // คำนวณสัปดาห์ระบาดวิทยา (Epi Week 1 - 53)
+            const startOfYear = new Date(ceYear, 0, 1);
+            const pastDays = Math.floor((dateObj - startOfYear) / 86400000);
+            const epiWeek = Math.ceil((pastDays + startOfYear.getDay() + 1) / 7);
+            const weekKey = `${year}-W${String(epiWeek).padStart(2, '0')}`;
+
+            return { dayKey, weekKey, monthKey };
+        }
+
+        function classifyHFMD_AgeGroup(rawAge) {
+            const str = String(rawAge || "").trim();
+            if (!str) return "ไม่ระบุอายุ";
+
+            // หากในไฟล์ระบุช่วงอายุเป็นข้อความอยู่แล้ว
+            if (str.includes('ต่ำกว่า 1')) return "ต่ำกว่า 1 ปี";
+            if (str.includes('1-3')) return "1-3 ปี (ศูนย์เด็กเล็ก)";
+            if (str.includes('4-6')) return "4-6 ปี (อนุบาล)";
+            if (str.includes('7-12')) return "7-12 ปี (ประถม)";
+            if (str.includes('13')) return "13 ปีขึ้นไป";
+
+            // แปลงตัวเลขอายุ (รองรับทศนิยมเช่น 0.9 ปี = 11 เดือน)
+            const num = parseFloat(str.replace(/[^\d.]/g, ''));
+            if (isNaN(num)) return str;
+
+            // กรณีระบุเป็นเดือน เช่น "8 เดือน"
+            if (str.includes('เดือน') && num < 12) return "ต่ำกว่า 1 ปี";
+
+            if (num < 1) return "ต่ำกว่า 1 ปี";
+            if (num <= 3.99) return "1-3 ปี (ศูนย์เด็กเล็ก)";
+            if (num <= 6.99) return "4-6 ปี (อนุบาล)";
+            if (num <= 12.99) return "7-12 ปี (ประถม)";
+            return "13 ปีขึ้นไป";
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. ระบบตัวกรองข้อมูล (Interactive Filters)
+        // ---------------------------------------------------------------------
+        function populateFilterDropdowns() {
+            const { rawRows, mapping } = appState;
+
+            const fillSelect = (selectId, colName, defaultLabel) => {
+                const select = document.getElementById(selectId);
+                select.innerHTML = `<option value="ALL">${defaultLabel}</option>`;
+                if (!colName) {
+                    select.disabled = true;
+                    return;
+                }
+                select.disabled = false;
+                const uniqueVals = [...new Set(rawRows.map(r => String(r[colName] || "ไม่ระบุ").trim()))].sort((a, b) => a.localeCompare(b, 'th'));
+                uniqueVals.forEach(val => {
+                    const opt = document.createElement('option');
+                    opt.value = val;
+                    opt.textContent = val;
+                    select.appendChild(opt);
+                });
+            };
+
+            // เติมตัวเลือกช่วงเดือน / สัปดาห์
+            const periodSelect = document.getElementById('filterPeriod');
+            periodSelect.innerHTML = `<option value="ALL">ทุกช่วงเวลา / เดือน</option>`;
+            if (mapping.date) {
+                periodSelect.disabled = false;
+                const months = [...new Set(rawRows.map(r => {
+                    const info = parseDateInfo(r[mapping.date]);
+                    return info ? info.monthKey : "ไม่ระบุวันที่";
+                }))].sort();
+                months.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m;
+                    opt.textContent = `เดือน: ${m}`;
+                    periodSelect.appendChild(opt);
+                });
+            } else {
+                periodSelect.disabled = true;
+            }
+
+            fillSelect('filterLocation', mapping.location, 'ทุกพื้นที่ / ตำบล / อำเภอ');
+            fillSelect('filterSchool', mapping.school, 'ทุกศูนย์เด็กเล็ก / โรงเรียน');
+            fillSelect('filterPathogen', mapping.pathogen, 'ทุกสายพันธุ์เชื้อ / วินิจฉัย');
+            fillSelect('filterStatus', mapping.status, 'ทุกสถานะการรักษา (OPD/IPD)');
+        }
+
+        function applyFilters() {
+            const { rawRows, mapping } = appState;
+            const fPeriod = document.getElementById('filterPeriod').value;
+            const fLoc = document.getElementById('filterLocation').value;
+            const fSchool = document.getElementById('filterSchool').value;
+            const fAgeGrp = document.getElementById('filterAgeGroup').value;
+            const fPathogen = document.getElementById('filterPathogen').value;
+            const fStatus = document.getElementById('filterStatus').value;
+
+            filteredRows = rawRows.filter(row => {
+                if (mapping.date && fPeriod !== 'ALL') {
+                    const info = parseDateInfo(row[mapping.date]);
+                    const mKey = info ? info.monthKey : "ไม่ระบุวันที่";
+                    if (mKey !== fPeriod) return false;
+                }
+                if (mapping.location && fLoc !== 'ALL') {
+                    const val = String(row[mapping.location] || "ไม่ระบุ").trim();
+                    if (val !== fLoc) return false;
+                }
+                if (mapping.school && fSchool !== 'ALL') {
+                    const val = String(row[mapping.school] || "ไม่ระบุ").trim();
+                    if (val !== fSchool) return false;
+                }
+                if (mapping.age && fAgeGrp !== 'ALL') {
+                    const grp = classifyHFMD_AgeGroup(row[mapping.age]);
+                    if (grp !== fAgeGrp) return false;
+                }
+                if (mapping.pathogen && fPathogen !== 'ALL') {
+                    const val = String(row[mapping.pathogen] || "ไม่ระบุ").trim();
+                    if (val !== fPathogen) return false;
+                }
+                if (mapping.status && fStatus !== 'ALL') {
+                    const val = String(row[mapping.status] || "ไม่ระบุ").trim();
+                    if (val !== fStatus) return false;
+                }
+                return true;
+            });
+
+            updateKPICards();
+            renderAllCharts();
+            handleTableSearch();
+        }
+
+        function resetFilters() {
+            document.getElementById('filterPeriod').value = 'ALL';
+            document.getElementById('filterLocation').value = 'ALL';
+            document.getElementById('filterSchool').value = 'ALL';
+            document.getElementById('filterAgeGroup').value = 'ALL';
+            document.getElementById('filterPathogen').value = 'ALL';
+            document.getElementById('filterStatus').value = 'ALL';
+            document.getElementById('tableSearchInput').value = '';
+            applyFilters();
+        }
+
+        // ---------------------------------------------------------------------
+        // 8. คำนวณและอัปเดต KPI Cards ทั้ง 5 การ์ด
+        // ---------------------------------------------------------------------
+        function updateKPICards() {
+            const { rawRows, mapping } = appState;
+            const totalAll = rawRows.length;
+            const totalFiltered = filteredRows.length;
+
+            // KPI 1: จำนวนผู้ป่วยสะสมทั้งหมด
+            document.getElementById('kpiTotalCases').textContent = totalFiltered.toLocaleString();
+            const pct = totalAll > 0 ? ((totalFiltered / totalAll) * 100).toFixed(1) : 0;
+            document.getElementById('kpiTotalPercent').textContent = `คิดเป็น ${pct}% จากทั้งหมด ${totalAll.toLocaleString()} ราย`;
+
+            // KPI 2: ผู้ป่วยช่วงล่าสุด (สัปดาห์ล่าสุดตามข้อมูลที่มี)
+            if (mapping.date && totalFiltered > 0) {
+                const weekCounts = {};
+                filteredRows.forEach(r => {
+                    const info = parseDateInfo(r[mapping.date]);
+                    if (info) {
+                        weekCounts[info.weekKey] = (weekCounts[info.weekKey] || 0) + 1;
+                    }
+                });
+                const sortedWeeks = Object.keys(weekCounts).sort();
+                if (sortedWeeks.length > 0) {
+                    const latestWeek = sortedWeeks[sortedWeeks.length - 1];
+                    document.getElementById('kpiLatestCases').textContent = weekCounts[latestWeek].toLocaleString();
+                    document.getElementById('kpiLatestLabel').textContent = `สัปดาห์ล่าสุด: ${latestWeek}`;
+                } else {
+                    document.getElementById('kpiLatestCases').textContent = "0";
+                    document.getElementById('kpiLatestLabel').textContent = "ไม่มีข้อมูลวันที่";
+                }
+            } else {
+                document.getElementById('kpiLatestCases').textContent = "0";
+                document.getElementById('kpiLatestLabel').textContent = "ช่วงเวลา: -";
+            }
+
+            // KPI 3: กลุ่มอายุที่พบสูงสุด
+            if (mapping.age && totalFiltered > 0) {
+                const ageMap = {};
+                filteredRows.forEach(r => {
+                    const grp = classifyHFMD_AgeGroup(r[mapping.age]);
+                    ageMap[grp] = (ageMap[grp] || 0) + 1;
+                });
+                const sortedAges = Object.entries(ageMap).sort((a, b) => b[1] - a[1]);
+                const [topAgeName, topAgeCount] = sortedAges[0];
+                const topAgePct = ((topAgeCount / totalFiltered) * 100).toFixed(1);
+                document.getElementById('kpiTopAgeGroup').textContent = topAgeName;
+                document.getElementById('kpiTopAgeGroup').title = topAgeName;
+                document.getElementById('kpiTopAgeCount').textContent = `${topAgeCount.toLocaleString()} ราย (${topAgePct}%)`;
+            } else {
+                document.getElementById('kpiTopAgeGroup').textContent = "-";
+                document.getElementById('kpiTopAgeCount').textContent = "0 ราย (0%)";
+            }
+
+            // KPI 4: สถานศึกษา/ศูนย์เด็กเล็กที่พบการระบาดสูงสุด
+            if (mapping.school && totalFiltered > 0) {
+                const schoolMap = {};
+                filteredRows.forEach(r => {
+                    const sName = String(r[mapping.school] || "").trim();
+                    if (sName && !sName.includes('อยู่บ้าน') && !sName.includes('ไม่เข้า')) {
+                        schoolMap[sName] = (schoolMap[sName] || 0) + 1;
+                    }
+                });
+                const sortedSchools = Object.entries(schoolMap).sort((a, b) => b[1] - a[1]);
+                if (sortedSchools.length > 0) {
+                    const [topSchName, topSchCount] = sortedSchools[0];
+                    const topSchPct = ((topSchCount / totalFiltered) * 100).toFixed(1);
+                    document.getElementById('kpiTopSchool').textContent = topSchName;
+                    document.getElementById('kpiTopSchool').title = topSchName;
+                    document.getElementById('kpiTopSchoolCount').textContent = `${topSchCount.toLocaleString()} ราย (${topSchPct}%)`;
+                } else {
+                    document.getElementById('kpiTopSchool').textContent = "ไม่พบคลัสเตอร์";
+                    document.getElementById('kpiTopSchoolCount').textContent = "0 ราย";
+                }
+            } else {
+                document.getElementById('kpiTopSchool').textContent = "-";
+                document.getElementById('kpiTopSchoolCount').textContent = "0 ราย (0%)";
+            }
+
+            // KPI 5: ผู้ป่วยนอนโรงพยาบาล (IPD) หรือติดเชื้อ Enterovirus 71 (EV71)
+            let ipdCount = 0;
+            let ev71Count = 0;
+            let severeUnionCount = 0;
+
+            filteredRows.forEach(r => {
+                const st = mapping.status ? String(r[mapping.status] || "").toLowerCase() : "";
+                const pt = mapping.pathogen ? String(r[mapping.pathogen] || "").toLowerCase() : "";
+
+                const isIPD = st.includes('ipd') || st.includes('นอน') || st.includes('ใน') || st.includes('admit');
+                const isEV71 = pt.includes('ev71') || pt.includes('71');
+
+                if (isIPD) ipdCount++;
+                if (isEV71) ev71Count++;
+                if (isIPD || isEV71) severeUnionCount++;
+            });
+
+            document.getElementById('kpiSevereCases').textContent = severeUnionCount.toLocaleString();
+            document.getElementById('kpiSevereDetail').textContent = `IPD: ${ipdCount} ราย | EV71: ${ev71Count} ราย`;
+        }
+
+        // ---------------------------------------------------------------------
+        // 9. สร้างและอัปเดตกราฟเชิงระบาดวิทยา (Chart.js)
+        // ---------------------------------------------------------------------
+        function countByColumn(rows, colName) {
+            const map = {};
+            rows.forEach(r => {
+                const key = String(r[colName] || "ไม่ระบุ").trim() || "ไม่ระบุ";
+                map[key] = (map[key] || 0) + 1;
+            });
+            return map;
+        }
+
+        function setEpiMode(mode) {
+            epiCurveMode = mode;
+            const buttons = { day: 'btnEpiDay', week: 'btnEpiWeek', month: 'btnEpiMonth' };
+            Object.entries(buttons).forEach(([k, id]) => {
+                const el = document.getElementById(id);
+                if (k === mode) {
+                    el.className = "px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-teal-700 shadow-sm transition cursor-pointer";
+                } else {
+                    el.className = "px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 transition cursor-pointer";
+                }
+            });
+            renderEpiCurveChart();
+        }
+
+        function setDonutMode(mode) {
+            donutMode = mode;
+            const pBtn = document.getElementById('btnDonutPathogen');
+            const sBtn = document.getElementById('btnDonutStatus');
+            const titleEl = document.getElementById('donutChartTitle');
+
+            if (mode === 'pathogen') {
+                pBtn.className = "px-2.5 py-1 rounded-md bg-white text-teal-700 font-semibold shadow-sm cursor-pointer";
+                sBtn.className = "px-2.5 py-1 rounded-md text-slate-600 font-medium cursor-pointer";
+                titleEl.textContent = "สัดส่วนสายพันธุ์เชื้อ / การวินิจฉัย";
+            } else {
+                sBtn.className = "px-2.5 py-1 rounded-md bg-white text-teal-700 font-semibold shadow-sm cursor-pointer";
+                pBtn.className = "px-2.5 py-1 rounded-md text-slate-600 font-medium cursor-pointer";
+                titleEl.textContent = "สัดส่วนประเภทการรักษา (OPD / IPD)";
+            }
+            renderPathogenStatusChart();
+        }
+
+        function renderAllCharts() {
+            Chart.defaults.font.family = "'Prompt', 'Sarabun', sans-serif";
+            Chart.defaults.color = '#475569';
+
+            renderEpiCurveChart();
+            renderAgeGenderChart();
+            renderPathogenStatusChart();
+            renderLocationChart();
+            renderSchoolClusterChart();
+        }
+
+        // กราฟที่ 1: Epidemic Curve (Epi Curve)
+        function renderEpiCurveChart() {
+            const ctx = document.getElementById('chartEpiCurve').getContext('2d');
+            if (charts.epiCurve) charts.epiCurve.destroy();
+
+            const col = appState.mapping.date;
+            const timeCounts = {};
+
+            if (col) {
+                filteredRows.forEach(r => {
+                    const info = parseDateInfo(r[col]);
+                    if (!info) return;
+                    const key = epiCurveMode === 'day' ? info.dayKey : (epiCurveMode === 'week' ? info.weekKey : info.monthKey);
+                    timeCounts[key] = (timeCounts[key] || 0) + 1;
+                });
+            }
+
+            const sortedKeys = Object.keys(timeCounts).sort();
+            const labels = sortedKeys.length > 0 ? sortedKeys : ["ไม่มีข้อมูลวันที่"];
+            const values = sortedKeys.length > 0 ? sortedKeys.map(k => timeCounts[k]) : [0];
+
+            charts.epiCurve = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            type: 'line',
+                            label: 'แนวโน้มการระบาด',
+                            data: values,
+                            borderColor: PALETTE.coral,
+                            backgroundColor: PALETTE.coral,
+                            borderWidth: 2,
+                            tension: 0.3,
+                            pointRadius: 3
+                        },
+                        {
+                            type: 'bar',
+                            label: 'จำนวนผู้ป่วย (ราย)',
+                            data: values,
+                            backgroundColor: 'rgba(13, 148, 136, 0.78)',
+                            hoverBackgroundColor: PALETTE.teal,
+                            borderRadius: 5,
+                            maxBarThickness: 36
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => ` ${ctx.dataset.label}: ${ctx.raw.toLocaleString()} ราย`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#f1f5f9' } }
+                    }
+                }
+            });
+        }
+
+        // กราฟที่ 2: การกระจายตัวตามกลุ่มอายุและเพศ
+        function renderAgeGenderChart() {
+            const ctx = document.getElementById('chartAgeGender').getContext('2d');
+            if (charts.ageGender) charts.ageGender.destroy();
+
+            const ageCol = appState.mapping.age;
+            const genderCol = appState.mapping.gender;
+
+            const ageBuckets = ["ต่ำกว่า 1 ปี", "1-3 ปี (ศูนย์เด็กเล็ก)", "4-6 ปี (อนุบาล)", "7-12 ปี (ประถม)", "13 ปีขึ้นไป"];
+            const genders = genderCol
+                ? [...new Set(filteredRows.map(r => String(r[genderCol] || "ไม่ระบุ").trim()))]
+                : ["ทั้งหมด"];
+
+            const datasets = genders.map((g, idx) => {
+                const data = ageBuckets.map(bucket => {
+                    return filteredRows.filter(r => {
+                        const rGender = genderCol ? String(r[genderCol] || "ไม่ระบุ").trim() : "ทั้งหมด";
+                        const rBucket = ageCol ? classifyHFMD_AgeGroup(r[ageCol]) : "ไม่ระบุ";
+                        return rGender === g && rBucket === bucket;
+                    }).length;
+                });
+
+                let color = PALETTE.multi[idx % PALETTE.multi.length];
+                if (g.includes('ชาย') || g.toLowerCase() === 'male') color = '#0891b2';
+                if (g.includes('หญิง') || g.toLowerCase() === 'female') color = '#f43f5e';
+
+                return {
+                    label: g,
+                    data: data,
+                    backgroundColor: color,
+                    borderRadius: 5,
+                    maxBarThickness: 24
+                };
+            });
+
+            charts.ageGender = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ageBuckets,
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    onClick: (e, elements) => {
+                        if (elements.length > 0 && ageCol) {
+                            const idx = elements[0].index;
+                            const label = ageBuckets[idx];
+                            const select = document.getElementById('filterAgeGroup');
+                            select.value = (select.value === label) ? 'ALL' : label;
+                            applyFilters();
+                        }
+                    },
+                    plugins: {
+                        legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } }
+                    },
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#f1f5f9' } }
+                    }
+                }
+            });
+        }
+
+        // กราฟที่ 3: โดนัทแสดงสายพันธุ์เชื้อ / ประเภทการรักษา (OPD vs IPD)
+        function renderPathogenStatusChart() {
+            const ctx = document.getElementById('chartPathogenStatus').getContext('2d');
+            if (charts.pathogenStatus) charts.pathogenStatus.destroy();
+
+            const col = donutMode === 'pathogen' ? appState.mapping.pathogen : appState.mapping.status;
+            const counts = col ? countByColumn(filteredRows, col) : { "ยังไม่ได้เลือกคอลัมน์": 0 };
+            const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+
+            const bgColors = sorted.map(([label], idx) => {
+                const l = label.toLowerCase();
+                if (l.includes('ev71') || l.includes('ipd') || l.includes('นอน')) return '#e11d48';
+                if (l.includes('a16') || l.includes('opd') || l.includes('นอก')) return '#0d9488';
+                if (l.includes('a6') || l.includes('เฝ้าระวัง')) return '#f59e0b';
+                if (l.includes('หาย')) return '#10b981';
+                return PALETTE.multi[idx % PALETTE.multi.length];
+            });
+
+            charts.pathogenStatus = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: sorted.map(i => i[0]),
+                    datasets: [{
+                        data: sorted.map(i => i[1]),
+                        backgroundColor: bgColors,
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '60%',
+                    onClick: (e, elements) => {
+                        if (elements.length > 0 && col) {
+                            const idx = elements[0].index;
+                            const label = sorted[idx][0];
+                            const selectId = donutMode === 'pathogen' ? 'filterPathogen' : 'filterStatus';
+                            const select = document.getElementById(selectId);
+                            select.value = (select.value === label) ? 'ALL' : label;
+                            applyFilters();
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 12, padding: 10, font: { size: 11 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // กราฟที่ 4: การกระจายตัวตามพื้นที่ / ตำบล / อำเภอ
+        function renderLocationChart() {
+            const ctx = document.getElementById('chartLocation').getContext('2d');
+            if (charts.location) charts.location.destroy();
+
+            const col = appState.mapping.location;
+            const counts = col ? countByColumn(filteredRows, col) : { "ยังไม่ได้เลือกคอลัมน์": 0 };
+            const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+            charts.location = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: sorted.map(i => i[0]),
+                    datasets: [{
+                        label: 'จำนวนผู้ป่วย (ราย)',
+                        data: sorted.map(i => i[1]),
+                        backgroundColor: PALETTE.cyan,
+                        borderRadius: 6,
+                        maxBarThickness: 26
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    onClick: (e, elements) => {
+                        if (elements.length > 0 && col) {
+                            const idx = elements[0].index;
+                            const label = sorted[idx][0];
+                            const select = document.getElementById('filterLocation');
+                            select.value = (select.value === label) ? 'ALL' : label;
+                            applyFilters();
+                        }
+                    },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#f1f5f9' } },
+                        y: { grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        // กราฟที่ 5: คลัสเตอร์สถานศึกษา / ศูนย์เด็กเล็ก / โรงเรียน
+        function renderSchoolClusterChart() {
+            const ctx = document.getElementById('chartSchoolCluster').getContext('2d');
+            if (charts.schoolCluster) charts.schoolCluster.destroy();
+
+            const col = appState.mapping.school;
+            const counts = col ? countByColumn(filteredRows, col) : { "ยังไม่ได้เลือกคอลัมน์": 0 };
+            const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+            charts.schoolCluster = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: sorted.map(i => i[0]),
+                    datasets: [{
+                        label: 'จำนวนผู้ป่วย (ราย)',
+                        data: sorted.map(i => i[1]),
+                        backgroundColor: sorted.map(([name]) => name.includes('อยู่บ้าน') ? '#94a3b8' : PALETTE.coral),
+                        borderRadius: 6,
+                        maxBarThickness: 26
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    onClick: (e, elements) => {
+                        if (elements.length > 0 && col) {
+                            const idx = elements[0].index;
+                            const label = sorted[idx][0];
+                            const select = document.getElementById('filterSchool');
+                            select.value = (select.value === label) ? 'ALL' : label;
+                            applyFilters();
+                        }
+                    },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#f1f5f9' } },
+                        y: { grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        // ---------------------------------------------------------------------
+        // 10. ตารางแสดงข้อมูลรายบุคคลและสรุปรายพื้นที่ (Sorting & Pagination)
+        // ---------------------------------------------------------------------
+        function setTableViewMode(mode) {
+            tableViewMode = mode;
+            const btnInd = document.getElementById('btnViewIndividual');
+            const btnArea = document.getElementById('btnViewAreaSummary');
+
+            if (mode === 'individual') {
+                btnInd.className = "px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-teal-700 shadow-sm cursor-pointer";
+                btnArea.className = "px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer";
+            } else {
+                btnArea.className = "px-3 py-1.5 text-xs font-semibold rounded-lg bg-white text-teal-700 shadow-sm cursor-pointer";
+                btnInd.className = "px-3 py-1.5 text-xs font-medium rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer";
+            }
+            sortColumn = null;
+            handleTableSearch();
+        }
+
+        function sortTableBy(col) {
+            if (sortColumn === col) {
+                sortAsc = !sortAsc;
+            } else {
+                sortColumn = col;
+                sortAsc = true;
+            }
+            tableSearchedRows.sort((a, b) => {
+                const valA = a[col] ?? "";
+                const valB = b[col] ?? "";
+                const numA = parseFloat(valA);
+                const numB = parseFloat(valB);
+                if (!isNaN(numA) && !isNaN(numB) && String(valA).trim() !== "" && String(valB).trim() !== "") {
+                    return sortAsc ? numA - numB : numB - numA;
+                }
+                return sortAsc
+                    ? String(valA).localeCompare(String(valB), 'th')
+                    : String(valB).localeCompare(String(valA), 'th');
+            });
+            currentPage = 1;
+            renderDataTable();
+        }
+
+        function buildAreaSummaryRows() {
+            const { mapping } = appState;
+            const locCol = mapping.location;
+            const schCol = mapping.school;
+            const stCol = mapping.status;
+            const ptCol = mapping.pathogen;
+
+            const summaryMap = {};
+            filteredRows.forEach(r => {
+                const area = locCol ? (String(r[locCol] || "ไม่ระบุพื้นที่").trim()) : "ทุกพื้นที่";
+                const school = schCol ? (String(r[schCol] || "ไม่ระบุสถานศึกษา").trim()) : "-";
+                const key = `${area}|||${school}`;
+
+                if (!summaryMap[key]) {
+                    summaryMap[key] = {
+                        "พื้นที่ / ตำบล / อำเภอ": area,
+                        "สถานศึกษา / ศูนย์เด็กเล็ก": school,
+                        "จำนวนผู้ป่วย (ราย)": 0,
+                        "นอนโรงพยาบาล (IPD)": 0,
+                        "เชื้อ EV71 (ราย)": 0
+                    };
+                }
+                summaryMap[key]["จำนวนผู้ป่วย (ราย)"]++;
+
+                const st = stCol ? String(r[stCol] || "").toLowerCase() : "";
+                const pt = ptCol ? String(r[ptCol] || "").toLowerCase() : "";
+                if (st.includes('ipd') || st.includes('นอน')) summaryMap[key]["นอนโรงพยาบาล (IPD)"]++;
+                if (pt.includes('ev71') || pt.includes('71')) summaryMap[key]["เชื้อ EV71 (ราย)"]++;
+            });
+
+            return Object.values(summaryMap).sort((a, b) => b["จำนวนผู้ป่วย (ราย)"] - a["จำนวนผู้ป่วย (ราย)"]);
+        }
+
+        function handleTableSearch() {
+            const query = document.getElementById('tableSearchInput').value.toLowerCase().trim();
+            const baseRows = tableViewMode === 'individual' ? filteredRows : buildAreaSummaryRows();
+
+            if (!query) {
+                tableSearchedRows = [...baseRows];
+            } else {
+                tableSearchedRows = baseRows.filter(row =>
+                    Object.values(row).some(val => String(val).toLowerCase().includes(query))
+                );
+            }
+            currentPage = 1;
+            renderDataTable();
+        }
+
+        function renderDataTable() {
+            const thead = document.getElementById('dataTableHead');
+            const tbody = document.getElementById('dataTableBody');
+            const headers = tableViewMode === 'individual'
+                ? appState.headers
+                : ["พื้นที่ / ตำบล / อำเภอ", "สถานศึกษา / ศูนย์เด็กเล็ก", "จำนวนผู้ป่วย (ราย)", "นอนโรงพยาบาล (IPD)", "เชื้อ EV71 (ราย)"];
+
+            thead.innerHTML = `<tr>
+                <th class="py-3 px-4 w-12 text-center">#</th>
+                ${headers.map(h => `
+                    <th onclick="sortTableBy('${escapeHtml(h)}')" class="py-3 px-4 whitespace-nowrap cursor-pointer hover:bg-slate-100 select-none transition">
+                        <div class="inline-flex items-center gap-1">
+                            <span>${escapeHtml(h)}</span>
+                            <span class="text-slate-400 text-[10px]">${sortColumn === h ? (sortAsc ? '▲' : '▼') : '⇅'}</span>
+                        </div>
+                    </th>
+                `).join('')}
+            </tr>`;
+
+            const totalItems = tableSearchedRows.length;
+            const totalPages = Math.max(1, Math.ceil(totalItems / rowsPerPage));
+            if (currentPage > totalPages) currentPage = totalPages;
+
+            const startIdx = (currentPage - 1) * rowsPerPage;
+            const endIdx = Math.min(startIdx + rowsPerPage, totalItems);
+            const pageRows = tableSearchedRows.slice(startIdx, endIdx);
+
+            if (pageRows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="${headers.length + 1}" class="py-8 text-center text-slate-400">ไม่พบรายการข้อมูลที่ตรงกับเงื่อนไข</td></tr>`;
+            } else {
+                const statusCol = appState.mapping.status;
+                const pathogenCol = appState.mapping.pathogen;
+
+                tbody.innerHTML = pageRows.map((row, idx) => {
+                    const rowNum = startIdx + idx + 1;
+                    const cells = headers.map(h => {
+                        const val = String(row[h] ?? "");
+                        if (tableViewMode === 'individual' && (h === statusCol || h === pathogenCol) && val) {
+                            const l = val.toLowerCase();
+                            let badgeClass = "bg-slate-100 text-slate-700";
+                            if (l.includes('ipd') || l.includes('นอน') || l.includes('ev71')) badgeClass = "bg-rose-100 text-rose-800 font-semibold";
+                            else if (l.includes('เฝ้าระวัง') || l.includes('a6')) badgeClass = "bg-amber-100 text-amber-800 font-medium";
+                            else if (l.includes('opd') || l.includes('หาย') || l.includes('a16')) badgeClass = "bg-teal-100 text-teal-800 font-medium";
+                            return `<td class="py-2.5 px-4 whitespace-nowrap"><span class="px-2.5 py-0.5 rounded-full text-xs ${badgeClass}">${escapeHtml(val)}</span></td>`;
+                        }
+                        return `<td class="py-2.5 px-4 whitespace-nowrap">${escapeHtml(val)}</td>`;
+                    }).join('');
+
+                    return `<tr class="hover:bg-teal-50/40 transition">
+                        <td class="py-2.5 px-4 text-center text-xs text-slate-400">${rowNum}</td>
+                        ${cells}
+                    </tr>`;
+                }).join('');
+            }
+
+            document.getElementById('paginationInfo').textContent = totalItems === 0
+                ? "แสดง 0 รายการ"
+                : `แสดง ${startIdx + 1} - ${endIdx} จาก ${totalItems.toLocaleString()} รายการ`;
+            document.getElementById('pageIndicator').textContent = `หน้า ${currentPage} / ${totalPages}`;
+            document.getElementById('btnPrevPage').disabled = currentPage <= 1;
+            document.getElementById('btnNextPage').disabled = currentPage >= totalPages;
+        }
+
+        function changePage(delta) {
+            currentPage += delta;
+            renderDataTable();
+        }
+
+        // ---------------------------------------------------------------------
+        // 11. หน้าต่างตั้งค่าการจับคู่คอลัมน์ (Column Mapper Modal)
+        // ---------------------------------------------------------------------
+        function openColumnMapperModal() {
+            const headers = appState.headers;
+            document.getElementById('inputCustomTitle').value = appState.title;
+            document.getElementById('chkHideUploadOnExport').checked = appState.hideUploadOnExport;
+
+            const mapFields = [
+                { id: 'mapDate', key: 'date' },
+                { id: 'mapAge', key: 'age' },
+                { id: 'mapGender', key: 'gender' },
+                { id: 'mapLocation', key: 'location' },
+                { id: 'mapSchool', key: 'school' },
+                { id: 'mapPathogen', key: 'pathogen' },
+                { id: 'mapStatus', key: 'status' }
+            ];
+
+            mapFields.forEach(({ id, key }) => {
+                const select = document.getElementById(id);
+                select.innerHTML = `<option value="">-- ไม่ระบุ / ข้ามคอลัมน์นี้ --</option>` +
+                    headers.map(h => `<option value="${escapeHtml(h)}" ${appState.mapping[key] === h ? 'selected' : ''}>${escapeHtml(h)}</option>`).join('');
+            });
+
+            document.getElementById('columnMapperModal').classList.remove('hidden');
+        }
+
+        function closeColumnMapperModal() {
+            document.getElementById('columnMapperModal').classList.add('hidden');
+        }
+
+        function saveColumnMapping() {
+            const newTitle = document.getElementById('inputCustomTitle').value.trim();
+            if (newTitle) {
+                appState.title = newTitle;
+                document.getElementById('dashboardTitle').textContent = newTitle;
+                document.title = newTitle;
+            }
+
+            appState.hideUploadOnExport = document.getElementById('chkHideUploadOnExport').checked;
+            appState.mapping = {
+                date: document.getElementById('mapDate').value,
+                age: document.getElementById('mapAge').value,
+                gender: document.getElementById('mapGender').value,
+                location: document.getElementById('mapLocation').value,
+                school: document.getElementById('mapSchool').value,
+                pathogen: document.getElementById('mapPathogen').value,
+                status: document.getElementById('mapStatus').value
+            };
+
+            populateFilterDropdowns();
+            applyFilters();
+            closeColumnMapperModal();
+            showToast("บันทึกการจับคู่คอลัมน์และอัปเดตแดชบอร์ดเรียบร้อยแล้ว", "success");
+        }
+
+        // ---------------------------------------------------------------------
+        // 12. ส่งออกไฟล์ index.html พร้อมฝังข้อมูลในตัวแปร EMBEDDED_EXCEL_DATA
+        // ---------------------------------------------------------------------
+        function exportForGithub() {
+            try {
+                const stateToEmbed = {
+                    title: appState.title,
+                    fileName: appState.fileName,
+                    isSample: false,
+                    hideUploadOnExport: appState.hideUploadOnExport,
+                    rawRows: appState.rawRows,
+                    headers: appState.headers,
+                    mapping: appState.mapping
+                };
+
+                const safeJsonString = JSON.stringify(stateToEmbed)
+                    .replace(/<\/script>/gi, '<\\/script>')
+                    .replace(/<!--/g, '<\\!--');
+
+                let fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
+                const embeddedBlockRegex = /<script id="embedded-data-script">[\s\S]*?<\/script>/;
+                const newEmbeddedBlock = `<script id="embedded-data-script">\n        window.EMBEDDED_EXCEL_DATA = ${safeJsonString};\n    <\/script>`;
+
+                if (embeddedBlockRegex.test(fullHtml)) {
+                    fullHtml = fullHtml.replace(embeddedBlockRegex, newEmbeddedBlock);
+                } else {
+                    showToast("ไม่พบตำแหน่งฝังข้อมูลในเทมเพลต", "error");
+                    return;
+                }
+
+                const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'index.html';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+
+                showToast("ดาวน์โหลดไฟล์ index.html (ฝังข้อมูลในตัว) สำเร็จ! นำขึ้น GitHub Pages ได้ทันที", "success");
+            } catch (err) {
+                console.error(err);
+                showToast("เกิดข้อผิดพลาดในการสร้างไฟล์ index.html", "error");
+            }
+        }
+
+        function downloadTemplateExcel() {
+            const ws = XLSX.utils.json_to_sheet(SAMPLE_HFMD_DATA);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "ผู้ป่วยโรคมือเท้าปาก");
+            XLSX.writeFile(wb, "Template_HFMD_Patients.xlsx");
+            showToast("ดาวน์โหลดไฟล์ Excel ตัวอย่างโรคมือ เท้า ปาก เรียบร้อยแล้ว", "info");
+        }
+
+        function exportFilteredCSV() {
+            if (tableSearchedRows.length === 0) {
+                showToast("ไม่มีข้อมูลสำหรับส่งออก", "error");
+                return;
+            }
+            const ws = XLSX.utils.json_to_sheet(tableSearchedRows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "HFMD_Data");
+            XLSX.writeFile(wb, "Filtered_HFMD_Data.csv");
+            showToast("ส่งออกไฟล์ CSV เรียบร้อยแล้ว", "success");
+        }
+
+        // ---------------------------------------------------------------------
+        // 13. ฟังก์ชันเสริมด้าน UI (Modals, Toggles, Toasts)
+        // ---------------------------------------------------------------------
+        function toggleUploadPanel(forceState) {
+            const section = document.getElementById('uploadSection');
+            if (typeof forceState === 'boolean') {
+                section.classList.toggle('hidden', !forceState);
+            } else {
+                section.classList.toggle('hidden');
+            }
+        }
+
+        function openGithubGuideModal() {
+            document.getElementById('githubGuideModal').classList.remove('hidden');
+        }
+
+        function closeGithubGuideModal() {
+            document.getElementById('githubGuideModal').classList.add('hidden');
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        function showToast(message, type = "info") {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                success: "bg-emerald-800 text-white border-emerald-600",
+                error: "bg-rose-800 text-white border-rose-600",
+                info: "bg-slate-800 text-white border-slate-600"
+            };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-xl border text-xs sm:text-sm font-medium flex items-center gap-2 transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+    </script>
+</body>
+</html>
